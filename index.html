@@ -2861,9 +2861,8 @@
       });
     }
 
-    // Form Submissions & Webhook Lead Router (Make.com or Google Apps Script)
-    // Paste your Make.com Webhook URL or Google Apps Script Web App URL below:
-    const WEBHOOK_URL = window.GREG_ESTIMATE_WEBHOOK_URL || "https://script.google.com/macros/s/AKfycbz4cgiqO_mONIptb4heAvClyt6DBHVDWW98A0bPPBVoHtZy5nwD5SfJgqD8cH23urL9/exec";
+    // Form Submissions & Same-Origin AI Spam Gatekeeper (/api/submit)
+    const WEBHOOK_URL = window.GREG_ESTIMATE_WEBHOOK_URL || "/api/submit";
 
     // Client-Side Image Optimizer: fast cellular upload (scales 8MB mobile camera pics to ~300KB)
     function fileToBase64(file) {
@@ -2976,13 +2975,12 @@
         localStorage.setItem('gregs_estimates', JSON.stringify(stored));
       } catch (e) {}
 
-      // Dispatch to Google Apps Script Web App (mode: no-cors with text/plain prevents browser CORS preflight blocking)
-      if (WEBHOOK_URL && WEBHOOK_URL.startsWith('http')) {
+      // Dispatch to same-origin /api/submit (AI spam gatekeeper + Google Apps Script router)
+      if (WEBHOOK_URL) {
         try {
           await fetch(WEBHOOK_URL, {
             method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
           });
         } catch (fetchErr) {
