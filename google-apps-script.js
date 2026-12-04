@@ -1,29 +1,15 @@
 /**
- * GREG'S MOBILE DENT REPAIR - LEAD ROUTER & DUAL ALERT SYSTEM
+ * GREG'S MOBILE DENT REPAIR - LEAD ROUTER
  * 
  * Features:
  * - Logs all leads to Google Sheets with Arizona timestamp.
  * - Saves customer dent photos to Google Drive in a dedicated folder.
  * - Embeds clickable photo links in the Google Sheet.
- * - Sends clean HTML email alert to Greg & Chris with sanitized tap-to-call/text links and direct photo attachments.
- * - Sends instant SMS alert to Greg's cell phone with 1-tap clickable photo link.
+ * - Triggers Make.com webhook with lead data and mobile-friendly HTML payload.
  */
 
-// CONFIGURATION: Both Greg and Chris receive full lead notifications
-const RECIPIENT_EMAILS = [
-  "greg.napier37@gmail.com",
-  "chris@gotsmc.com"
-];
-
-// Greg's phone: (602) 316-9263
-// Carrier SMS & MMS Gateways:
-const GREG_SMS_GATEWAYS = [
-  "6023169263@vtext.com",     // Verizon SMS
-  "6023169263@vzwpix.com",    // Verizon MMS
-  "6023169263@tmomail.net",   // T-Mobile MMS/SMS
-  "6023169263@txt.att.net",   // AT&T SMS
-  "6023169263@mms.att.net"    // AT&T MMS
-];
+// Make.com Custom Webhook for all lead notifications (emails/texts managed in Make.com)
+const MAKE_EMAIL_WEBHOOK_URL = "https://hook.us1.make.com/sxu9gmcplvynend1ca4aec8h53pyamhj";
 
 // Name of Google Drive folder for saving customer photos
 const PHOTO_FOLDER_NAME = "Greg's Dent Repair - Customer Uploads";
@@ -94,11 +80,8 @@ function doPost(e) {
     ];
     sheet.appendRow(rowData);
 
-    // 4. Send clean email notification to Greg AND Chris independently
+    // 4. Trigger Make.com webhook (all notifications handled in Make.com)
     sendEmailNotification(data, photoLinks, photoBlobs);
-
-    // 5. Send instant SMS text alert to Greg's phone with photo link
-    sendSmsNotification(data, photoLinks);
 
     return ContentService.createTextOutput(JSON.stringify({ status: "success" }))
       .setMimeType(ContentService.MimeType.JSON);
@@ -132,82 +115,100 @@ function sendEmailNotification(data, photoLinks, photoBlobs) {
 
   var photoHtml = "";
   if (photoLinks && photoLinks.length > 0) {
-    photoHtml = "<p style='margin-top:16px;'><strong>Customer Photos (Also Attached to Email):</strong></p><ul style='margin:4px 0 0 18px;'>";
+    photoHtml =
+      '<div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid #e2e8f0;">' +
+        '<div style="font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.6px; color: #64748b; margin-bottom: 8px;">Customer Photos</div>';
     for (var i = 0; i < photoLinks.length; i++) {
-      photoHtml += '<li style="margin-bottom:6px;"><a href="' + photoLinks[i] + '" target="_blank" style="color:#0077FF; font-weight:bold;">View Full Resolution Photo ' + (i + 1) + '</a></li>';
+      photoHtml +=
+        '<div style="margin-bottom: 8px;">' +
+          '<a href="' + photoLinks[i] + '" target="_blank" style="display: inline-block; padding: 10px 14px; background-color: #322878; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 14px; font-weight: bold;">View Photo ' + (i + 1) + '</a>' +
+        '</div>';
     }
-    photoHtml += "</ul>";
+    photoHtml += '</div>';
   } else {
-    photoHtml = "<p style='margin-top:16px; color:#777;'><em>No photos uploaded.</em></p>";
+    photoHtml = '<div style="margin-top: 16px; font-size: 13px; color: #64748b;"><em>No photos uploaded.</em></div>';
   }
 
-  var htmlBody = 
-    '<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">' +
-      '<div style="background-color: #322878; color: #ffffff; padding: 20px; text-align: center;">' +
-        '<h2 style="margin: 0; color: #FFA500; font-size: 22px;">⚡ New Virtual Estimate Request</h2>' +
-        '<p style="margin: 6px 0 0 0; font-size: 14px; opacity: 0.9;">Greg\'s Mobile Dent Repair</p>' +
+  var htmlBody =
+    '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>' +
+    '<body style="margin: 0; padding: 10px; background-color: #f4f6f9; font-family: Arial, Helvetica, sans-serif; -webkit-text-size-adjust: 100%;">' +
+      '<div style="width: 100%; max-width: 560px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; box-sizing: border-box;">' +
+        '<div style="background-color: #322878; color: #ffffff; padding: 16px 18px; text-align: left;">' +
+          '<div style="margin: 0; color: #FFA500; font-size: 18px; font-weight: bold; line-height: 1.3;">⚡ New Virtual Estimate Request</div>' +
+          '<div style="margin-top: 4px; font-size: 13px; color: #e2e8f0;">Greg\'s Mobile Dent Repair</div>' +
+        '</div>' +
+        '<div style="padding: 18px; color: #1e293b; font-size: 15px; line-height: 1.45; word-break: break-word; overflow-wrap: anywhere;">' +
+          '<div style="margin-bottom: 14px;">' +
+            '<div style="font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.6px; color: #64748b; margin-bottom: 3px;">Name</div>' +
+            '<div style="font-size: 17px; font-weight: bold; color: #0f172a;">' + (data.name || "N/A") + '</div>' +
+          '</div>' +
+          '<div style="margin-bottom: 14px;">' +
+            '<div style="font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.6px; color: #64748b; margin-bottom: 3px;">Phone (Tap to Call/Text)</div>' +
+            '<div style="font-size: 18px; font-weight: bold;">' +
+              (cleanPhone ? '<a href="' + phoneHref + '" style="color: #0077FF; text-decoration: underline;">' + rawPhone + '</a>' : (rawPhone || "N/A")) +
+            '</div>' +
+          '</div>' +
+          '<div style="margin-bottom: 14px;">' +
+            '<div style="font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.6px; color: #64748b; margin-bottom: 3px;">Email</div>' +
+            '<div style="font-size: 15px; word-break: break-all;">' +
+              (data.email ? '<a href="mailto:' + data.email + '" style="color: #0077FF; text-decoration: none;">' + data.email + '</a>' : "N/A") +
+            '</div>' +
+          '</div>' +
+          '<div style="margin-bottom: 14px;">' +
+            '<div style="font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.6px; color: #64748b; margin-bottom: 3px;">Vehicle</div>' +
+            '<div style="font-size: 16px; font-weight: bold; color: #322878;">' + (data.vehicle || "N/A") + '</div>' +
+          '</div>' +
+          '<div style="margin-bottom: 6px;">' +
+            '<div style="font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.6px; color: #64748b; margin-bottom: 5px;">Dent Details</div>' +
+            '<div style="padding: 12px; background-color: #f8fafc; border-radius: 6px; border: 1px solid #e2e8f0; font-size: 15px; color: #1e293b; white-space: pre-wrap;">' + (data.description || "N/A") + '</div>' +
+          '</div>' +
+          photoHtml +
+        '</div>' +
       '</div>' +
-      '<div style="padding: 24px; background-color: #ffffff; color: #333333; line-height: 1.6;">' +
-        '<table style="width: 100%; border-collapse: collapse;">' +
-          '<tr><td style="padding: 8px 0; font-weight: bold; width: 130px; color:#54595F;">Name:</td><td style="padding: 8px 0; font-size:16px; font-weight:bold;">' + (data.name || "N/A") + '</td></tr>' +
-          '<tr><td style="padding: 8px 0; font-weight: bold; color:#54595F;">Phone:</td><td style="padding: 8px 0;">' + 
-            (cleanPhone ? '<a href="' + phoneHref + '" style="color: #0077FF; font-weight: bold; font-size:18px; text-decoration: underline;">' + rawPhone + '</a> <span style="font-size:12px; color:#777; margin-left:6px;">(Tap to call/text)</span>' : (rawPhone || "N/A")) + 
-          '</td></tr>' +
-          '<tr><td style="padding: 8px 0; font-weight: bold; color:#54595F;">Email:</td><td style="padding: 8px 0;"><a href="mailto:' + (data.email || "") + '" style="color: #0077FF;">' + (data.email || "N/A") + '</a></td></tr>' +
-          '<tr><td style="padding: 8px 0; font-weight: bold; color:#54595F;">Vehicle:</td><td style="padding: 8px 0; font-weight: bold; color: #322878; font-size:16px;">' + (data.vehicle || "N/A") + '</td></tr>' +
-          '<tr><td style="padding: 8px 0; font-weight: bold; color:#54595F; vertical-align: top;">Dent Details:</td><td style="padding: 10px; background: #F9F9FE; border-radius: 4px; border:1px solid #E2E8F0;">' + (data.description || "N/A") + '</td></tr>' +
-        '</table>' +
-        photoHtml +
-      '</div>' +
-    '</div>';
+    '</body></html>';
 
-  for (var i = 0; i < RECIPIENT_EMAILS.length; i++) {
+  var payload = {
+    replyTo: data.email || "",
+    subject: subject,
+    htmlBody: htmlBody,
+    customerName: customerName,
+    phone: rawPhone,
+    email: data.email || "",
+    vehicle: vehicle,
+    description: data.description || "",
+    photoLinks: photoLinks || []
+  };
+
+  if (MAKE_EMAIL_WEBHOOK_URL) {
     try {
-      var mailOptions = {
-        to: RECIPIENT_EMAILS[i],
-        replyTo: data.email || "",
-        subject: subject,
-        htmlBody: htmlBody
-      };
-
-      if (photoBlobs && photoBlobs.length > 0) {
-        mailOptions.attachments = photoBlobs;
+      var res = UrlFetchApp.fetch(MAKE_EMAIL_WEBHOOK_URL, {
+        method: "post",
+        contentType: "application/json",
+        payload: JSON.stringify(payload),
+        muteHttpExceptions: true
+      });
+      var code = res.getResponseCode();
+      Logger.log("Make webhook HTTP " + code + ": " + res.getContentText());
+      if (code < 200 || code >= 300) {
+        console.error("Make webhook returned HTTP " + code + ": " + res.getContentText());
       }
-
-      MailApp.sendEmail(mailOptions);
-    } catch (err) {
-      console.error("Error sending to " + RECIPIENT_EMAILS[i] + ":", err);
+    } catch (webhookErr) {
+      Logger.log("Make webhook error: " + webhookErr);
+      console.error("Make webhook dispatch error:", webhookErr);
     }
   }
 }
 
-function sendSmsNotification(data, photoLinks) {
-  var name = data.name || "Customer";
-  var phone = data.phone || "";
-  var vehicle = data.vehicle || "";
-  var desc = (data.description || "").substring(0, 35);
-
-  var photoLine = "";
-  if (photoLinks && photoLinks.length > 0) {
-    photoLine = "\nPhoto: " + photoLinks[0];
-  }
-
-  var smsBody = "⚡ NEW DENT LEAD:\n" +
-                name + "\n" +
-                phone + "\n" +
-                vehicle + "\n" +
-                desc + (data.description && data.description.length > 35 ? "..." : "") +
-                photoLine;
-
-  for (var i = 0; i < GREG_SMS_GATEWAYS.length; i++) {
-    try {
-      MailApp.sendEmail({
-        to: GREG_SMS_GATEWAYS[i],
-        subject: "New Lead",
-        body: smsBody
-      });
-    } catch(err) {
-      // Ignore individual carrier rejection
-    }
-  }
+/**
+ * Run this once inside Apps Script if you ever need to authorize UrlFetchApp
+ * or send a sample payload to Make.com.
+ */
+function testMakeWebhook() {
+  sendEmailNotification({
+    name: "Test Customer",
+    phone: "(480) 555-0199",
+    email: "test@example.com",
+    vehicle: "2023 Ford F-150",
+    description: "Small door ding on driver side rear door."
+  }, ["https://drive.google.com/file/d/example/view"], []);
 }
